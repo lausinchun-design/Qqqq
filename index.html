@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>暗夜迴廊 - Poe 隨點隨玩版</title>
+    <style>
+        * { box-sizing: border-box; -webkit-user-select: none; user-select: none; }
+        body {
+            margin: 0; padding: 10px;
+            background-color: #0d0d0d; color: #e0e0e0;
+            font-family: -apple-system, sans-serif;
+            display: flex; flex-direction: column;
+            min-height: 80vh; justify-content: space-between;
+        }
+        /* 狀態列 */
+        .status-container {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+            background: #1a1a1a; padding: 10px; border-radius: 8px;
+            font-size: 14px; font-weight: bold; border: 1px solid #330000;
+        }
+        .hp { color: #ff4d4d; }
+        .battery { color: #4dff4d; }
+        .item { color: #ffff4d; grid-column: span 2; border-top: 1px solid #333; padding-top: 5px; margin-top: 5px; }
+
+        /* 故事顯示區 */
+        .screen {
+            background: #050505; border: 2px solid #222; border-radius: 8px;
+            margin: 15px 0; padding: 15px; min-height: 180px;
+            display: flex; flex-direction: column; justify-content: center;
+        }
+        .story { font-size: 18px; line-height: 1.5; margin-bottom: 15px; color: #fff; }
+        .log { font-size: 14px; color: #ff8888; font-style: italic; min-height: 20px; }
+
+        /* 行動按鈕 */
+        .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        button {
+            background: #260000; border: 1px solid #550000; color: #ffcccc;
+            padding: 15px 10px; font-size: 16px; font-weight: bold;
+            border-radius: 8px; cursor: pointer; -webkit-tap-highlight-color: transparent;
+        }
+        button:active { background: #550000; }
+        button.search { background: #002600; border-color: #005500; color: #ccffcc; }
+        button.search:active { background: #005500; }
+        button:disabled { background: #222 !important; border-color: #444 !important; color: #666 !important; }
+
+        /* 畫面閃爍紅光效果 */
+        .danger-pulse { animation: pulse 0.5s infinite alternate; }
+        @keyframes pulse { 0% { background: #050505; } 100% { background: #330000; } }
+    </style>
+</head>
+<body>
+
+    <div class="status-container">
+        <div class="hp">❤️ 心跳血量: <span id="hp">100</span>%</div>
+        <div class="battery">🔋 手電筒: <span id="battery">100</span>%</div>
+        <div class="item">🎒 裝備: <span id="item">無</span></div>
+    </div>
+
+    <div class="screen" id="screen">
+        <div class="story" id="story">你在一間廢棄精神醫院的走廊醒來，四周一片死寂。你必須找到「大門鑰匙」並前往第 5 層走廊逃離這裡。</div>
+        <div class="log" id="log">系統提示：點擊下方按鈕開始探索。</div>
+    </div>
+
+    <div class="actions">
+        <button onclick="explore()">向前探索 👣</button>
+        <button class="search" onclick="search()">搜查房間 🔍</button>
+        <button onclick="hide()" id="hide-btn">躲進櫃子 🚪</button>
+        <button onclick="toggleLight()" id="light-btn">關閉手電筒 🔦</button>
+    </div>
+
+    <script>
+        let state = { hp: 100, battery: 100, key: false, floor: 0, monster: false, light: true, hiding: false };
+        
+        // 核心計時器：每秒扣電、怪物攻擊
+        setInterval(() => {
+            if (state.hp <= 0) return;
+
+            // 手電筒扣電
+            if (state.light && state.battery > 0) {
+                state.battery -= 2;
+                if (state.battery <= 0) {
+                    state.battery = 0;
+                    state.light = false;
+                    document.getElementById('log').innerText = "❌ 手電筒沒電了！黑暗籠罩四周！";
+                    document.getElementById('light-btn').innerText = "手電筒損壞 🕶️";
+                }
+                document.getElementById('battery').innerText = state.battery;
+            }
+
+            // 遇到怪物時的扣血邏輯
+            if (state.monster && !state.hiding) {
+                if (state.light) {
+                    state.hp -= 20;
+                    document.getElementById('log').innerText = "⚠️ 怪物看見手電筒光線了！對你展開猛烈攻擊！";
+                } else {
+                    state.hp -= 8;
+                    document.getElementById('log').innerText = "👻 雖然關了燈，但你在黑暗中被怪物摸索到了！快躲起來！";
+                }
+                if (state.hp <= 0) { state.hp = 0; gameOver(); }
+                document.getElementById('hp').innerText = state.hp;
+            }
+        }, 1200);
+
+        function explore() {
+            if (state.hiding) { document.getElementById('log').innerText = "❌ 你還躲在櫃子裡，無法前進！"; return; }
+            
+            state.monster = false;
+            document.getElementById('screen').classList.remove('danger-pulse');
+
+            let chance = Math.random();
+            if (chance < 0.35) {
+                // 遇怪
+                state.monster = true;
+                document.getElementById('screen').classList.add('danger-pulse');
+                document.getElementById('story').innerText = `【走廊第 ${state.floor} 層】\n恐怖的嘶吼聲響起！一個扭曲的黑影從天花板爬了過來！`;
+                document.getElementById('log').innerText = "🚨 怪物出現了！快關燈或躲進櫃子！";
+            } else {
+                state.floor++;
+                if (state.floor >= 5) {
+                    if (state.key) {
+                        document.getElementById('story').innerText = "🎉【結局：重見天日】\n你用鑰匙打開了大門，瘋狂地逃離了這棟噩夢醫院。你活下來了！";
+                        document.getElementById('log').innerText = "遊戲結束，你成功生還。";
+                        disableAll();
+                    } else {
+                        state.floor = 4;
+                        document.getElementById('story').innerText = "【走廊大門前】\n你來到了大門口，但鐵鍊牢牢鎖著！你需要「大門鑰匙」才能打開！";
+                        document.getElementById('log').innerText = "快回頭去前面的房間搜查鑰匙！";
+                    }
+                } else {
+                    document.getElementById('story').innerText = `【走廊第 ${state.floor} 層】\n周圍靜悄悄的，走廊兩側有幾扇緊閉的病房木門。`;
+                    document.getElementById('log').innerText = "目前安全。要搜查房間還是繼續前進？";
+                }
+            }
+        }
+
+        function search() {
+            if (state.hiding) return;
+            if (state.monster) {
+                document.getElementById('log').innerText = "❌ 怪物就在眼前，此時搜查等於自殺！";
+                state.hp -= 15;
+                if (state.hp <= 0) { state.hp = 0; gameOver(); }
+                document.getElementById('hp').innerText = state.hp;
+                return;
+            }
+
+            let chance = Math.random();
+            if (!state.key && chance < 0.4) {
+                state.key = true;
+                document.getElementById('story').innerText = "🔑 你在破損的護理站抽屜裡，找到了【大門鑰匙】！";
+                document.getElementById('log').innerText = "太好了！快前往第 5 層大門逃脫！";
+                document.getElementById('item').innerText = "🔑 大門鑰匙";
+            } else if (chance >= 0.4 && chance < 0.7) {
+                state.battery = Math.min(100, state.battery + 40);
+                document.getElementById('story').innerText = "🔋 你在地上撿到一組未拆封的電池，手電筒電量回復了。";
+                document.getElementById('log').innerText = "電量已補給。";
+                document.getElementById('battery').innerText = state.battery;
+            } else {
+                document.getElementById('story').innerText = "房間裡只有散落的病歷表，牆上寫著血字：『牠在看你』。";
+                document.getElementById('log').innerText = "什麼都沒找到，理智度下降。";
+            }
+        }
+
+        function hide() {
+            state.hiding = !state.hiding;
+            const hideBtn = document.getElementById('hide-btn');
+            if (state.hiding) {
+                hideBtn.innerText = "離開櫃子 🚪";
+                document.getElementById('story').innerText = "你躲進了鐵皮櫃中。透過細縫，你緊張地看著外面。";
+                if (state.monster) {
+                    document.getElementById('log').innerText = "你屏住呼吸... 怪物在櫃子外徘徊了一下，似乎走遠了。";
+                    setTimeout(() => {
+                        if (state.hiding) {
+                            state.monster = false;
+                            document.getElementById('screen').classList.remove('danger-pulse');
+                        }
+                    }, 2500);
+                } else {
+                    document.getElementById('log').innerText = "櫃子裡很安全，但你無法前進。";
+                }
+            } else {
+                hideBtn.innerText = "躲進櫃子 🚪";
+                document.getElementById('story').innerText = `你回到了走廊（第 ${state.floor} 層）。`;
+                document.getElementById('log').innerText = "你離開了安全處。";
+            }
+        }
+
+        function toggleLight() {
+            if (state.battery <= 0) return;
+            state.light = !state.light;
+            const btn = document.getElementById('light-btn');
+            const screen = document.getElementById('screen');
+            if (state.light) {
+                btn.innerText = "關閉手電筒 🔦";
+                screen.style.background = "#050505";
+                screen.style.color = "#e0e0e0";
+            } else {
+                btn.innerText = "開啟手電筒 🕶️";
+                screen.style.background = "#000000";
+                screen.style.color = "#444444";
+            }
+        }
+
+        function gameOver() {
+            document.getElementById('story').innerText = "💀【你死了】\n黑暗中一隻冰冷的手掐住了你的脖子... 你的心跳停止了。";
+            document.getElementById('log').innerText = "點擊下方按鈕重新挑戰。";
+            disableAll();
+            // 放出重新開始按鈕
+            const actions = document.querySelector('.actions');
+            actions.innerHTML = '<button onclick="window.location.reload()" style="grid-column: span 2; background:#550000; color:#fff;">再試一次 🔄</button>';
+        }
+
+        function disableAll() {
+            const buttons = document.querySelectorAll('button');
+            buttons.forEach(btn => btn.disabled = true);
+        }
+    </script>
+</body>
+</html>
